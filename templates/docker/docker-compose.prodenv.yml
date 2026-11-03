@@ -67,3 +67,6 @@ volumes:
   backup-staging:
     external: true
     name: prodenv-backup-staging
+  backup-retained:
+    external: true
+    name: prodenv-backup-retained

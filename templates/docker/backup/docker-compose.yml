@@ -1,6 +1,9 @@
 services:
   postgres-export:
-    image: postgres:16
+    image: ${DOCKER_REGISTRY:-local}/sinair-llm-bot-postgres-export:latest
+    build:
+      context: ../../..
+      dockerfile: templates/docker/backup/Dockerfile
     restart: unless-stopped
     environment:
       BACKUP_PROJECT: ${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME must be set}
@@ -9,11 +12,16 @@ services:
       PGPORT: 5432
       PGUSER: ${POSTGRES_USER:?POSTGRES_USER must be set}
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-      PGDATABASE: gentool_data_viewer_db
+      PGDATABASE: ${POSTGRES_DB:?POSTGRES_DB must be set}
+      BACKUP_STAGING_DIR: /backup-staging
+      BACKUP_RETAINED_DIR: /backup-retained
+      BACKUP_POLICY_CHECK_SECONDS: 60
+      PGCONNECT_TIMEOUT: 10
+      APP_RETENTION_CHAT_RETENTION_DAYS: ${APP_RETENTION_CHAT_RETENTION_DAYS:-}
+      APP_RETENTION_AUDIT_RETENTION_DAYS: ${APP_RETENTION_AUDIT_RETENTION_DAYS:-}
     volumes:
-      - ./export-postgres.sh:/opt/backup/export-postgres.sh:ro
-      - ./run-scheduled.sh:/opt/backup/run-scheduled.sh:ro
       - backup-staging:/backup-staging
+      - backup-retained:/backup-retained
     entrypoint: ["sh", "/opt/backup/run-scheduled.sh"]
     healthcheck:
       test: ["CMD-SHELL", "marker=/backup-staging/$${BACKUP_PROJECT}/.last-success; test -f \"$$marker\" && export_time=$$(cat \"$$marker\") && test $$(( $$(date +%s) - export_time )) -le 93600"]

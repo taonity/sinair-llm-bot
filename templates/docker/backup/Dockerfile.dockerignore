@@ -1,0 +1,10 @@
+**
+!templates/
+!templates/docker/
+!templates/docker/backup/
+!templates/docker/backup/**
+!backend/
+!backend/src/
+!backend/src/main/
+!backend/src/main/resources/
+!backend/src/main/resources/application.yaml

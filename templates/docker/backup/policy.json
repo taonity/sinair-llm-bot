@@ -1,0 +1,14 @@
+{
+  "core": ["app_user", "bot_config_override", "bot_config_tier", "bot_config_revision", "room_bot_state", "spring_session", "spring_session_attributes", "flyway_schema_history"],
+  "chat": {
+    "chat_message": "sent_at",
+    "chat_event": "event_time",
+    "outbound_message": "created_at",
+    "ignored_message": "created_at",
+    "pipeline_run": "created_at",
+    "room_summary": "updated_at",
+    "room_summary_history": "created_at",
+    "pending_bot_message": "message.sent_at"
+  },
+  "audit": {"audit_log": "occurred_at"}
+}

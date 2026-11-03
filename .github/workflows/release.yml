@@ -173,6 +173,23 @@ jobs:
           -t "$username/sinair-llm-bot-chat-collector:$tag" \
           chat-collector/
 
+    - name: Build PostgreSQL exporter image
+      run: |
+        username=${{ secrets.DOCKER_USERNAME }}
+        tag=${{ steps.extract_tag.outputs.tag }}
+        docker build -f templates/docker/backup/Dockerfile \
+          -t "$username/sinair-llm-bot-postgres-export:latest" \
+          -t "$username/sinair-llm-bot-postgres-export:$tag" .
+
+    - name: Test PostgreSQL exporter
+      if: needs.prepare.outputs.skip_tests != 'true'
+      run: |
+        username=${{ secrets.DOCKER_USERNAME }}
+        docker run --rm --network none --user postgres --memory 512m --pids-limit 128 \
+          -v "$PWD:/workspace:ro" --entrypoint python3 \
+          "$username/sinair-llm-bot-postgres-export:latest" \
+          /workspace/templates/docker/backup/test_export.py -v
+
     - name: Login to DockerHub
       uses: docker/login-action@v4
       with:
@@ -201,6 +218,13 @@ jobs:
         tag=${{ steps.extract_tag.outputs.tag }}
         docker push "$username/sinair-llm-bot-chat-collector:$tag"
         docker push "$username/sinair-llm-bot-chat-collector:latest"
+
+    - name: Push PostgreSQL exporter image
+      run: |
+        username=${{ secrets.DOCKER_USERNAME }}
+        tag=${{ steps.extract_tag.outputs.tag }}
+        docker push "$username/sinair-llm-bot-postgres-export:$tag"
+        docker push "$username/sinair-llm-bot-postgres-export:latest"
 
     - name: Push version tag
       run: |
