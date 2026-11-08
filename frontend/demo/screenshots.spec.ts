@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createScreenshotCapture } from '@taonity/demo-screenshots'
+import { readFile } from 'node:fs/promises'
 
 const capture = createScreenshotCapture(expect)
 
@@ -8,6 +9,7 @@ const scenes = [
   { name: 'events', tab: 'Events', ready: 'Sophia Patel' },
   { name: 'outbound', tab: 'Outbound', ready: 'the receipt wins this argument.' },
   { name: 'pipelines', tab: 'Pipelines', ready: 'Alice Morgan' },
+  { name: 'pipeline-selection', tab: 'Pipelines', ready: 'Alice Morgan', query: 'tab=pipelines', selection: true },
   { name: 'summaries', tab: 'Summaries', ready: '#general' },
   { name: 'config', tab: 'Config', ready: 'Search settings' },
   { name: 'admin', tab: 'Admin', ready: 'Pending access requests' },
@@ -89,6 +91,70 @@ for (const scene of scenes) {
     await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0)
     await expect(panel.locator('[data-slot="skeleton"]')).toHaveCount(0)
     await expect(page.locator('.error-notification')).toHaveCount(0)
+    if ('selection' in scene) {
+      const downloadButton = page.getByRole('button', { name: 'Download selected', exact: true })
+      await expect(downloadButton).toBeDisabled()
+      const aliceRow = panel.locator('.record-row').filter({ has: page.getByText('Alice Morgan', { exact: true }) })
+      const jamesRow = panel.locator('.record-row').filter({ has: page.getByText('James Chen', { exact: true }) }).first()
+      const phone = testInfo.project.name.startsWith('phone')
+      if (phone) {
+        await expect(panel.getByRole('checkbox', { name: /^Select pipeline from/ })).toHaveCount(0)
+        const bounds = await aliceRow.boundingBox()
+        const touch = await page.context().newCDPSession(page)
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart', touchPoints: [{ x: bounds!.x + 40, y: bounds!.y + 15, id: 1 }],
+        })
+        await expect(aliceRow).toHaveAttribute('aria-selected', 'true')
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await touch.detach()
+        await expect(aliceRow).toHaveAttribute('aria-selected', 'true')
+        await jamesRow.click()
+      } else {
+        const alice = page.getByRole('checkbox', { name: /^Select pipeline from Alice Morgan/ })
+        const olivia = page.getByRole('checkbox', { name: /^Select pipeline from Olivia Bennett/ })
+        await alice.check()
+        await olivia.click({ modifiers: ['Shift'] })
+        await expect(panel.locator('.record-row[aria-selected="true"]')).toHaveCount(3)
+        await olivia.click({ modifiers: ['Shift'] })
+        await expect(panel.locator('.record-row[aria-selected="true"]')).toHaveCount(0)
+        await alice.check()
+        await page.getByRole('checkbox', { name: /^Select pipeline from James Chen/ }).first().check()
+      }
+      await expect(aliceRow).toHaveAttribute('aria-expanded', 'false')
+      await expect(jamesRow).toHaveAttribute('aria-expanded', 'false')
+      await expect(panel.getByRole('link', { name: 'Export debug bundle' })).toHaveCount(0)
+      await expect(panel.locator('.data-selection-toolbar')).not.toContainText(/\d+ selected/)
+      if (!phone) {
+        await page.mouse.move(0, 0)
+        const background = await downloadButton.evaluate((element) => getComputedStyle(element).backgroundColor)
+        await downloadButton.hover()
+        await expect.poll(() => downloadButton.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(background)
+      }
+      await expect(downloadButton).toHaveCSS('opacity', '1')
+      const search = page.getByRole('textbox', { name: 'Search all rows', exact: true })
+      const selectPage = page.getByRole('checkbox', { name: 'Select page', exact: true })
+      await search.fill('dream')
+      await expect(panel.locator('.record-row')).toHaveCount(1)
+      await selectPage.check()
+      await expect(panel.locator('.record-row[aria-selected="true"]')).toHaveCount(1)
+      await selectPage.uncheck()
+      await search.fill('')
+      await expect(panel.locator('.record-row')).toHaveCount(6)
+      await expect(aliceRow).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('checkbox', { name: 'Select page', exact: true })).toHaveJSProperty('indeterminate', true)
+      const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()])
+      const file = testInfo.outputPath('selected-pipelines.md')
+      await download.saveAs(file)
+      const bundle = await readFile(file, 'utf8')
+      expect(download.suggestedFilename()).toMatch(/^pipelines-.*-2\.md$/)
+      expect(bundle.match(/^# Pipeline debug bundle$/gm)).toHaveLength(2)
+      expect(bundle.indexOf('- Run ID: demo-pipeline-02')).toBeLessThan(bundle.indexOf('- Run ID: demo-pipeline-01'))
+      expect(bundle).toContain('## Raw persisted records')
+      await expect(downloadButton).toBeEnabled()
+      await expect(page.getByText('Downloaded.', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Clear selection', exact: true })).toHaveCount(0)
+      await expect(aliceRow).toHaveAttribute('aria-selected', 'true')
+    }
     if (scene.name === 'outbound') {
       const first = panel.locator('.outbound-records .record-row').first()
       await expect(first.locator('td[data-column="createdAt"]')).toContainText('Created')

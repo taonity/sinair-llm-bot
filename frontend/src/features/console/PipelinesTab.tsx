@@ -1,16 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, BookOpen, ChevronDown, ChevronRight, Cpu, Download, Maximize2, Minimize2, Wrench } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronDown, ChevronRight, Cpu, Download, LoaderCircle, Maximize2, Minimize2, Wrench } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { consoleApi } from './api'
 import { DataTab, type Column } from './DataTab'
 import { ResponseDiagnostic } from './ResponseDiagnostic'
 import { RecordTimestamp } from './RecordTimestamp'
-import { formatTokens } from './format'
+import { formatTime, formatTokens } from './format'
+import { preparePipelineDownload } from './pipelineExport'
 import { pipelineDiagnostics, pipelineOutcomeReason, type PipelineDiagnostic } from './pipelineDiagnostics'
 import type {
   JsonParseFailure,
@@ -122,18 +123,6 @@ const pipelineColumns = (
     render: (run) => (
       <div className="pipeline-outcome flex min-w-0 flex-wrap items-center gap-1">
         {outcomeBadge(run.outcome, pipelineOutcomeReason(run))}
-        <a
-          href={`/api/console/pipeline-runs/${encodeURIComponent(run.id)}/export`}
-          download
-          title="Export debug bundle"
-          aria-label="Export debug bundle"
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
-            'shrink-0 text-muted-foreground min-[1100px]:opacity-0 transition-opacity group-hover/data-row:opacity-100 group-focus-within/data-row:opacity-100 focus-visible:opacity-100',
-          )}
-        >
-          <Download />
-        </a>
       </div>
     ),
     cellClassName: 'whitespace-normal',
@@ -792,6 +781,43 @@ export function PipelinesTab({
   onError: (message: string) => void
 }) {
   const [diagnosticFocus, setDiagnosticFocus] = useState<DiagnosticFocus>()
+  const [selectedRuns, setSelectedRuns] = useState(new Map<string, Pick<PipelineRun, 'id' | 'createdAt'>>())
+  const [exportProgress, setExportProgress] = useState<{ completed: number; total: number } | null>(null)
+  const exportController = useRef<AbortController | null>(null)
+
+  useEffect(() => () => {
+    exportController.current?.abort()
+    exportController.current = null
+  }, [])
+
+  const downloadSelected = async () => {
+    if (exportController.current || selectedRuns.size === 0) return
+    const controller = new AbortController()
+    exportController.current = controller
+    const runs = [...selectedRuns.values()]
+    setExportProgress({ completed: 0, total: runs.length })
+    try {
+      const bundle = await preparePipelineDownload(runs, controller.signal, (completed) => {
+        setExportProgress({ completed, total: runs.length })
+      })
+      const url = URL.createObjectURL(new Blob([bundle.content], { type: 'text/markdown;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = bundle.filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (error) {
+      if (!controller.signal.aborted) onError(error instanceof Error ? error.message : 'Download failed. Your selection is kept; try again.')
+    } finally {
+      if (exportController.current === controller) {
+        exportController.current = null
+        setExportProgress(null)
+      }
+    }
+  }
+
   return (
     <DataTab<PipelineRun>
       columns={pipelineColumns((run, diagnostic) => setDiagnosticFocus((previous) => ({
@@ -800,6 +826,36 @@ export function PipelinesTab({
         revision: (previous?.revision ?? 0) + 1,
       })))}
       tableClassName="compact-records pipeline-records min-w-[1000px]"
+      selection={{
+        ids: new Set(selectedRuns.keys()),
+        label: (run) => `Select pipeline from ${run.triggerSenderLogin || 'system'} at ${formatTime(run.createdAt)}`,
+        disabled: exportProgress !== null,
+        onClear: () => setSelectedRuns(new Map()),
+        onToggle: (runs, selected) => {
+          setSelectedRuns((previous) => {
+            const next = new Map(previous)
+            for (const run of runs) {
+              if (selected) next.set(run.id, { id: run.id, createdAt: run.createdAt })
+              else next.delete(run.id)
+            }
+            return next
+          })
+        },
+        actions: <>
+          {exportProgress && (
+            <>
+              <span role="status" aria-live="polite" className="text-xs text-muted-foreground max-[1099px]:sr-only">
+                Preparing {exportProgress.completed} of {exportProgress.total}…
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => exportController.current?.abort()}>Cancel</Button>
+            </>
+          )}
+          <Button variant="outline" size="sm" disabled={selectedRuns.size === 0 || exportProgress !== null} onClick={() => void downloadSelected()}>
+            {exportProgress ? <LoaderCircle className="animate-spin" /> : <Download />}
+            Download selected
+          </Button>
+        </>,
+      }}
       expandOnRowClick
       rowKey={(r) => r.id}
       load={(page, size, q, field, direction) =>

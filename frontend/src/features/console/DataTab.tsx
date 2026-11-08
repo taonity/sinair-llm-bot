@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -63,11 +64,28 @@ type DataTabProps<T> = {
   emptyLabel: string
   sortLabel?: string
   tableClassName?: string
+  selection?: {
+    ids: ReadonlySet<string>
+    onToggle: (rows: T[], selected: boolean) => void
+    onClear: () => void
+    label: (row: T) => string
+    actions: React.ReactNode
+    disabled?: boolean
+  }
   onError: (message: string) => void
 }
 
 const DEFAULT_PAGE_SIZE = 50
 const SKELETON_ROWS = 10
+const ROW_CONTROLS = 'a, button, input, label, select, textarea, summary, [role="button"], [role="switch"], [role="combobox"], [contenteditable="true"]'
+
+function isRowControl(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest(ROW_CONTROLS))
+}
+
+function isCompactView() {
+  return window.matchMedia('(max-width: 1099px)').matches
+}
 
 const SKELETON_BAR_WIDTHS = [
   'w-[85%]',
@@ -98,6 +116,7 @@ export function DataTab<T>({
   emptyLabel,
   sortLabel = 'time',
   tableClassName,
+  selection,
   onError,
 }: DataTabProps<T>) {
   const [page, setPage] = useState(0)
@@ -112,6 +131,10 @@ export function DataTab<T>({
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [jumpingId, setJumpingId] = useState<string | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [mobileSelectionMode, setMobileSelectionMode] = useState(false)
+  const selectionAnchor = useRef<string | null>(null)
+  const longPress = useRef<{ timer: ReturnType<typeof setTimeout>; pointerId: number; x: number; y: number } | null>(null)
+  const ignoredClick = useRef<{ id: string; until: number } | null>(null)
   const topPaginationRef = useRef<HTMLElement>(null)
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -120,6 +143,16 @@ export function DataTab<T>({
   const focusRequest = useRef(0)
   const focusId = onSelectedRowChange ? selectedRowId : initialFocusId
   const lastFocusId = useRef(focusId)
+  const cancelLongPress = useCallback(() => {
+    if (longPress.current) clearTimeout(longPress.current.timer)
+    longPress.current = null
+  }, [])
+
+  useEffect(() => {
+    if (!selection?.ids.size) setMobileSelectionMode(false)
+  }, [selection?.ids.size])
+
+  useEffect(() => cancelLongPress(), [data, selection?.disabled, cancelLongPress])
 
   const reload = useCallback(
     async (
@@ -220,8 +253,9 @@ export function DataTab<T>({
     () => () => {
       if (highlightTimer.current) clearTimeout(highlightTimer.current)
       if (searchTimer.current) clearTimeout(searchTimer.current)
+      cancelLongPress()
     },
-    [],
+    [cancelLongPress],
   )
 
   const onSearchChange = (value: string) => {
@@ -264,11 +298,25 @@ export function DataTab<T>({
   const searching = activeQuery.trim().length > 0
   const rows = data?.content ?? []
   const hasActions = Boolean(rowActions || canEdit)
-  const columnCount = columns.length + (expand ? 1 : 0) + (locate ? 1 : 0) + (hasActions ? 1 : 0)
+  const columnCount = columns.length + (selection ? 1 : 0) + (expand ? 1 : 0) + (locate ? 1 : 0) + (hasActions ? 1 : 0)
+  const selectedOnPage = selection ? rows.filter((row) => selection.ids.has(rowKey(row))).length : 0
   const firstRow = rows[0]
   const roomName = roomAccessor && firstRow ? roomAccessor(firstRow) : null
   const searchableColumns = columns.filter((c) => c.searchKey)
   const initialLoading = loading && data === null
+  const mobileSelecting = mobileSelectionMode || Boolean(selection?.ids.size)
+
+  const toggleSelection = (row: T, selected: boolean, range = false) => {
+    if (!selection || selection.disabled || loading || refreshing) return
+    const id = rowKey(row)
+    const anchorIndex = rows.findIndex((item) => rowKey(item) === selectionAnchor.current)
+    const targetIndex = rows.findIndex((item) => rowKey(item) === id)
+    const batch = range && anchorIndex >= 0 && targetIndex >= 0
+      ? rows.slice(Math.min(anchorIndex, targetIndex), Math.max(anchorIndex, targetIndex) + 1)
+      : [row]
+    selection.onToggle(batch, selected)
+    if (!range || anchorIndex < 0) selectionAnchor.current = id
+  }
 
   const toggleExpanded = (id: string) => {
     if (onSelectedRowChange) {
@@ -395,6 +443,40 @@ export function DataTab<T>({
         </div>
       </div>
 
+      {selection && (
+        <div className="data-selection-toolbar sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border bg-background px-2 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-[1100px]:hidden"
+              disabled={selection.disabled || loading || (!mobileSelecting && rows.length === 0)}
+              aria-pressed={mobileSelecting}
+              title="Long press a pipeline to select it, then tap others to add them"
+              onClick={() => {
+                if (mobileSelecting) selection.onClear()
+                setMobileSelectionMode(!mobileSelecting)
+              }}
+            >
+              {mobileSelecting ? 'Done' : 'Select'}
+            </Button>
+            <label className="inline-flex min-h-9 cursor-pointer select-none items-center gap-2">
+              <Checkbox
+                checked={rows.length > 0 && selectedOnPage === rows.length}
+                indeterminate={selectedOnPage > 0 && selectedOnPage < rows.length}
+                disabled={loading || refreshing || rows.length === 0 || selection.disabled}
+                onChange={(event) => selection.onToggle(rows, event.target.checked)}
+              />
+              Select page
+            </label>
+            <span className="hidden text-muted-foreground min-[1100px]:inline">Shift-click for a range</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {selection.actions}
+          </div>
+        </div>
+      )}
+
       <DataPagination
         {...paginationProps}
         position="top"
@@ -407,6 +489,7 @@ export function DataTab<T>({
         <Table className={cn('mobile-records min-w-[720px] table-fixed [&_td]:py-1.5 [&_th]:h-9 [&_tr]:border-border/50', tableClassName)}>
           <TableHeader>
             <TableRow className="bg-muted/40">
+              {selection && <TableHead className="record-selection w-11"><span className="sr-only">Selection</span></TableHead>}
               {expand && <TableHead className="w-[40px]" />}
               {columns.map((c) => (
                 <TableHead key={c.key} className={c.headClassName}>
@@ -421,6 +504,7 @@ export function DataTab<T>({
             {initialLoading &&
               Array.from({ length: SKELETON_ROWS }).map((_, i) => (
                 <TableRow key={`skeleton-${i}`} className="record-row hover:bg-transparent" aria-hidden="true">
+                  {selection && <TableCell className="record-selection" />}
                   {expand && <TableCell className="record-toggle w-[40px]" />}
                   {columns.map((c, idx) => (
                     <TableCell key={c.key} data-column={c.key} data-label={c.label} data-content={c.mobileContent || undefined} className={c.cellClassName}>
@@ -463,20 +547,77 @@ export function DataTab<T>({
                         if (element) rowRefs.current.set(id, element)
                         else rowRefs.current.delete(id)
                       }}
-                      className={cn('record-row group/data-row', expandOnRowClick && expand && 'cursor-pointer', highlightId === id && 'bg-primary/10')}
+                      className={cn('record-row group/data-row', expandOnRowClick && expand && 'cursor-pointer', (highlightId === id || selection?.ids.has(id)) && 'bg-primary/10')}
                       tabIndex={expandOnRowClick && expand ? 0 : undefined}
                       aria-expanded={expandOnRowClick && expand ? isExpanded : undefined}
+                      aria-selected={selection ? selection.ids.has(id) : undefined}
+                      onPointerDown={selection ? (event) => {
+                        if (isRowControl(event.target)) return
+                        if (event.shiftKey) event.preventDefault()
+                        if (!isCompactView() || !event.isPrimary || !['touch', 'pen'].includes(event.pointerType)
+                          || selection.disabled || loading || refreshing) return
+                        cancelLongPress()
+                        longPress.current = {
+                          pointerId: event.pointerId,
+                          x: event.clientX,
+                          y: event.clientY,
+                          timer: setTimeout(() => {
+                            setMobileSelectionMode(true)
+                            toggleSelection(row, !selection.ids.has(id))
+                            ignoredClick.current = { id, until: performance.now() + 1_000 }
+                            window.getSelection()?.removeAllRanges()
+                            longPress.current = null
+                          }, 450),
+                        }
+                      } : undefined}
+                      onPointerMove={selection ? (event) => {
+                        const press = longPress.current
+                        if (press?.pointerId === event.pointerId
+                          && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelLongPress()
+                      } : undefined}
+                      onPointerUp={selection ? cancelLongPress : undefined}
+                      onPointerCancel={selection ? cancelLongPress : undefined}
+                      onPointerLeave={selection ? cancelLongPress : undefined}
+                      onContextMenu={selection ? (event) => {
+                        if (isCompactView() && !isRowControl(event.target)) event.preventDefault()
+                      } : undefined}
                       onClick={expandOnRowClick && expand ? (event) => {
-                        if (event.target instanceof Element && event.target.closest('a, button, input, select, textarea, summary, [role="button"], [role="switch"], [role="combobox"], [contenteditable="true"]')) return
+                        if (isRowControl(event.target)) return
+                        if (ignoredClick.current?.id === id && performance.now() < ignoredClick.current.until) {
+                          ignoredClick.current = null
+                          event.preventDefault()
+                          return
+                        }
+                        if (selection && (event.shiftKey || (isCompactView() && mobileSelecting))) {
+                          event.preventDefault()
+                          toggleSelection(row, !selection.ids.has(id), event.shiftKey)
+                          return
+                        }
                         if (window.getSelection()?.toString()) return
                         toggleExpanded(id)
                       } : undefined}
                       onKeyDown={expandOnRowClick && expand ? (event) => {
                         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
                         event.preventDefault()
-                        toggleExpanded(id)
+                        if (selection && (event.shiftKey || (isCompactView() && mobileSelecting))) {
+                          toggleSelection(row, !selection.ids.has(id), event.shiftKey)
+                        } else toggleExpanded(id)
                       } : undefined}
                     >
+                      {selection && (
+                        <TableCell className="record-selection p-0 text-center" onClick={(event) => event.stopPropagation()}>
+                          <label className="inline-flex size-9 cursor-pointer select-none items-center justify-center">
+                            <Checkbox
+                              className="group-hover/data-row:enabled:border-muted-foreground group-hover/data-row:enabled:bg-muted"
+                              aria-label={selection.label(row)}
+                              checked={selection.ids.has(id)}
+                              disabled={selection.disabled || loading || refreshing}
+                              onChange={(event) => toggleSelection(row, event.target.checked,
+                                event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)}
+                            />
+                          </label>
+                        </TableCell>
+                      )}
                       {expand && (
                         <TableCell className="record-toggle w-[40px]">
                           <Button

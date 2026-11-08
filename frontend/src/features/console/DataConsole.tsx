@@ -295,9 +295,9 @@ export default function DataConsole({ onAccessChange }: { onAccessChange?: (acce
         outboundId: value === 'outbound' ? outboundId : null,
       })}>
         <div className="console-navigation flex flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Console sections" className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(80px,1fr))] gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto lg:flex lg:flex-wrap lg:justify-start">
+          <TabsList aria-label="Console sections" className="grid h-auto w-full grid-cols-[repeat(auto-fit,minmax(80px,1fr))] gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto lg:flex lg:w-fit lg:flex-wrap lg:justify-start">
             {Object.entries(tabItems).map(([value, label]) => (
-              <TabsTrigger key={value} value={value} className="h-8 min-h-9 flex-none border-border px-2 text-xs sm:min-h-8 lg:text-sm">
+              <TabsTrigger key={value} value={value} className="h-8 min-h-9 flex-none border-border px-2 text-xs sm:min-h-8 lg:border-transparent lg:text-sm lg:data-active:bg-transparent lg:group-data-[variant=default]/tabs-list:data-active:shadow-none lg:data-active:after:opacity-100 dark:lg:data-active:border-transparent dark:lg:data-active:bg-transparent">
                 {label}
               </TabsTrigger>
             ))}

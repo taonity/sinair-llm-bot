@@ -6,6 +6,7 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
 }
 
 .payload-active-line {
@@ -402,6 +403,17 @@ html {
 
   .pipeline-records .record-row {
     grid-template-columns: minmax(max-content, 32%) minmax(48px, 1fr) minmax(0, auto);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pipeline-records .record-selection {
+    display: none;
+  }
+
+  .pipeline-records .record-row[aria-selected='true'] {
+    box-shadow: inset 3px 0 0 var(--muted-foreground);
   }
 
   .pipeline-records .record-row > td[data-column='triggerSenderLogin'] {
