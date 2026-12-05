@@ -26,11 +26,15 @@ class ReplyDocumentRenderer(private val objectMapper: ObjectMapper) {
                         append(content.lines().joinToString("\n") { "> $it" })
                         append('\n')
                     }
-                    else -> {
+                    "code" -> {
                         if (isEmpty() || endsWith("```") || endsWith('\n')) append("Подробности:")
                         append("```")
-                        append(if (block.path("kind").asString("") == "code") content else content.replace("**", ""))
+                        append(content)
                         append("```")
+                    }
+                    else -> {
+                        if (isNotEmpty() && !endsWith('\n')) append('\n')
+                        append(ChatReplyFormatter.normalize(content))
                     }
                 }
             }
@@ -79,9 +83,9 @@ class ReplyDocumentRenderer(private val objectMapper: ObjectMapper) {
 
     companion object {
         const val CONTRACT = "FINAL ANSWER: Return only a JSON object with shape " +
-            "{\"lead\":\"short useful answer or descriptive sentence\",\"blocks\":[{\"kind\":\"prose|code|quote\",\"text\":\"details\"}]}. " +
-            "For short replies put the whole reply in lead and use an empty blocks array. " +
-            "For detailed replies put the direct answer in lead and details in blocks. " +
+            "{\"lead\":\"answer\",\"blocks\":[]}. Put the whole answer in lead by default. " +
+            "Use blocks shaped {\"kind\":\"prose|code|quote\",\"text\":\"content\"} only for requested " +
+            "or essential content needing separate formatting; never append optional details or repeat lead. " +
             "Do not put triple-backtick fences in any field: the chat renderer adds them. " +
             "Preserve literal code exactly in code blocks. Use short separate list lines where useful " +
             "in prose blocks; no markdown headings, bold, tables, or markdown links. " +

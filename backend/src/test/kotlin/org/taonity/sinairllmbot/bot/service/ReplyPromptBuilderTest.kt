@@ -148,9 +148,14 @@ class ReplyPromptBuilderTest {
             "Fulfilling the user's request always takes priority over teasing, humor and style",
             "Help just as thoroughly when teasing as when serious",
             "stop for the rest of that exchange, including its follow-ups",
-            "roughly 80% of replies are one or two sentences under 100 characters",
-            "For follow-ups, answer or react only to the new point in one or two short lines; no recap or extra detail",
-            "For new standalone requests, use more space when needed to fulfill the request",
+            "Answer only what was asked, with the minimum text needed for a complete, accurate answer",
+            "No unsolicited details, examples, advice, \"Подробности:\" sections or obvious conclusions",
+            "Expand only when requested or essential for correctness",
+            "For follow-ups, address only the new point; no recap or extra detail",
+            "When asked for an opinion, give a brief judgment with only the reasoning needed to support it",
+            "Put the whole answer in lead by default",
+            "only for requested or essential content needing separate formatting",
+            "never append optional details or repeat lead",
             "Once the request is satisfied, stop",
             "only when it materially helps unblock the problem",
             "An explicit lookup request requires an actual lookup",
@@ -176,7 +181,10 @@ class ReplyPromptBuilderTest {
             "preferably just a verified supporting link",
             "Try a materially different promising approach when tools and budget permit",
             "do not repeat identical failed searches or search indefinitely",
-        ).doesNotContain("example only when the person asks for help formulating one", "Prefer surprising, dry, dark or absurdist humor")
+        ).doesNotContain(
+            "example only when the person asks for help formulating one", "Prefer surprising, dry, dark or absurdist humor",
+            "and add a missing mechanism", "For detailed replies put the direct answer in lead and details in blocks",
+        )
     }
 
     @Test
@@ -189,7 +197,10 @@ class ReplyPromptBuilderTest {
             "Respect a request to stop teasing throughout that exchange",
             "The bot may judge a request by its intelligence",
             "penalize it if it replaces help, becomes routine, or disregards a request to stop teasing",
-            "Request repair when a follow-up exceeds one or two short lines or repeats established points",
+            "completes only the actual request with the minimum text needed for accuracy",
+            "Do not require extra analysis, novelty or disagreement",
+            "Request repair for unrequested elaboration or appended detail blocks after a sufficient answer",
+            "Allow length needed for explicitly requested detail or correctness",
             "memory answers presented as completed lookups",
             "at most one, only in lead",
             "prematurely gave up despite an available, materially different search strategy",

@@ -22,14 +22,50 @@ class ChatReplyFormatterTest {
 
     @Test
     fun `both long prose and short existing blocks have an outside lead`() {
-        assertThat(renderer.render("a".repeat(811))).startsWith("Подробности:```")
+        assertThat(renderer.render("a".repeat(1081))).startsWith("Подробности:```")
         assertThat(renderer.render("```short details```" )).startsWith("Подробности:```")
     }
 
     @Test
-    fun `extracts a prose lead without moving a code line`() {
-        val details = (1..7).joinToString("\n") { "- detail $it" }
+    fun `long plain prose keeps its first line outside the collapsed body`() {
+        val details = (1..9).joinToString("\n") { "- detail $it" }
         assertThat(renderer.render("My conclusion.\n$details")).isEqualTo("My conclusion.```$details```")
+    }
+
+    @Test
+    fun `eight visible lines stay plain and a ninth line triggers collapsing`() {
+        val lines = (1..8).joinToString("\n") { "line $it" }
+        assertThat(renderer.render(lines)).isEqualTo(lines)
+        assertThat(renderer.render("a".repeat(1080))).isEqualTo("a".repeat(1080))
+        assertThat(renderer.render("$lines\nline 9")).isEqualTo("line 1```" + lines.substringAfter('\n') + "\nline 9```")
+    }
+
+    @Test
+    fun `short prose blocks render as normal text without generated labels`() {
+        val paragraphs = listOf(
+            "Workers Free — 100 000 запросов/день, 10 мс CPU на вызов.",
+            "Paid — 5 долларов в месяц, 10 млн запросов включено.",
+            "Для небольшого вебхук-бота достаточно бесплатного тарифа.",
+        )
+        val response = mapper.writeValueAsString(mapOf(
+            "lead" to "Для вебхук-бота подходит.",
+            "blocks" to paragraphs.map { mapOf("kind" to "prose", "text" to it) },
+        ))
+
+        assertThat(renderer.render(response))
+            .isEqualTo((listOf("Для вебхук-бота подходит.") + paragraphs).joinToString("\n"))
+            .doesNotContain("```", "Подробности:")
+    }
+
+    @Test
+    fun `long structured prose is collapsed after the lead`() {
+        val details = (1..9).joinToString("\n") { "- requested item $it" }
+        val response = mapper.writeValueAsString(mapOf(
+            "lead" to "Requested items.",
+            "blocks" to listOf(mapOf("kind" to "prose", "text" to details)),
+        ))
+
+        assertThat(renderer.render(response)).isEqualTo("Requested items.```$details```")
     }
 
     @Test
@@ -37,9 +73,12 @@ class ChatReplyFormatterTest {
         val code = "fun example() {\n\n    println(1)\n}"
         val response = mapper.writeValueAsString(mapOf(
             "lead" to "Working example.",
-            "blocks" to listOf(mapOf("kind" to "code", "text" to code)),
+            "blocks" to listOf(
+                mapOf("kind" to "code", "text" to code),
+                mapOf("kind" to "prose", "text" to "This prints one."),
+            ),
         ))
-        assertThat(renderer.render(response)).isEqualTo("Working example.```$code```")
+        assertThat(renderer.render(response)).isEqualTo("Working example.```$code```\nThis prints one.")
     }
 
     @Test
@@ -52,7 +91,7 @@ class ChatReplyFormatterTest {
         val raw = "We need to reconsider the answer.\n$first\nThat draft is too vague.\n```json\n$final\n```"
 
         assertThat(renderer.render(raw))
-            .isEqualTo("Final answer.```Useful detail.```")
+            .isEqualTo("Final answer.\nUseful detail.")
             .doesNotContain("reconsider", "First draft", "too vague")
         assertThat(renderer.isStructured(raw)).isTrue()
     }
@@ -63,7 +102,7 @@ class ChatReplyFormatterTest {
             "lead" to "The distinction matters.",
             "blocks" to listOf(mapOf("kind" to "quote", "text" to "original"), mapOf("kind" to "prose", "text" to "explanation")),
         ))
-        assertThat(renderer.render(response)).contains("\n> original\n").contains("Подробности:```explanation```")
+        assertThat(renderer.render(response)).isEqualTo("The distinction matters.\n> original\nexplanation")
     }
 
     @Test

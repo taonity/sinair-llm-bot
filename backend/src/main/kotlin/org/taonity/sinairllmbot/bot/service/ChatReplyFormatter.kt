@@ -3,6 +3,7 @@ package org.taonity.sinairllmbot.bot.service
 internal object ChatReplyFormatter {
     private const val FENCE = "```"
     private const val DEFAULT_LEAD = "Подробности:"
+    private const val MAX_PLAIN_LINES = 8
 
     fun normalize(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
         .split(FENCE).mapIndexed { index, part ->
@@ -15,11 +16,11 @@ internal object ChatReplyFormatter {
             val balanced = if (text.split(FENCE).size % 2 == 0) "$text$FENCE" else text
             return if (balanced.startsWith(FENCE)) "$DEFAULT_LEAD$balanced" else balanced
         }
-        if (visibleLines(text) <= 6) return text
+        if (visibleLines(text) <= MAX_PLAIN_LINES) return text
         val lines = text.lines()
         if (lines.any { it.startsWith("> ") }) {
             return lines.joinToString("\n") { line ->
-                if (line.startsWith("> ") || visibleLines(line) <= 6) line else "$DEFAULT_LEAD$FENCE$line$FENCE"
+                if (line.startsWith("> ") || visibleLines(line) <= MAX_PLAIN_LINES) line else "$DEFAULT_LEAD$FENCE$line$FENCE"
             }
         }
         val firstLine = lines.first()

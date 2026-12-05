@@ -142,8 +142,8 @@ class ReplyGenerator(
             append("A reviewer found these issues: ")
             append(feedback.ifBlank { "it doesn't fit the request or your persona well enough" })
             append("\nRewrite it into a single, better reply that fixes those issues, keeps your ")
-            append("persona and style, and directly fits the latest message. Output ONLY the ")
-            append("rewritten message, nothing else.")
+            append("persona and style, and directly fits the target request. Output ONLY the ")
+            append("rewritten lead/blocks JSON.")
         }
         val messages = listOf(
             ChatMessage.system(prompt.system),
