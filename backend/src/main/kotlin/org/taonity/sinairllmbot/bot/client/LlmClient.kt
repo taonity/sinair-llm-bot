@@ -148,9 +148,11 @@ class LlmClient(
                 finalInstructionAdded = true
                 conversation += ChatMessage.user(
                     "Finish the user's request now using the evidence already collected. " +
-                        "No more tools are available. Give the useful result first, distinguish evidence " +
-                        "from inference, and state unresolved limitations briefly. An unsuccessful or " +
-                        "bounded search is not proof of absence. Follow the final-answer format in your brief.",
+                        "No more tools are available. Answer only the requested scope with the fewest " +
+                        "points needed; do not add an opposite-side or optional related section. Distinguish " +
+                        "evidence from inference. Mention a limitation only when it directly qualifies the " +
+                        "requested result. An unsuccessful or bounded search is not proof of absence. " +
+                        "Follow the final-answer format in your brief.",
                 )
             }
             val request = ChatCompletionRequest(

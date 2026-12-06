@@ -31,6 +31,9 @@ class LlmToolLoopTest {
             val result = client.completeWithTools("reply", listOf(ChatMessage.user("Explain")), emptyList(), 0, { _, _ -> "" })
             assertThat(result?.content).isEqualTo("Complete answer")
             assertThat(requests.map { it["max_tokens"].asInt() }).containsExactly(6000, 12000)
+            assertThat(requests.first()["messages"].last()["content"].asString())
+                .contains("Answer only the requested scope with the fewest points needed")
+                .contains("do not add an opposite-side or optional related section")
         }
     }
 

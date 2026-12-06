@@ -84,8 +84,8 @@ class ReplyDocumentRenderer(private val objectMapper: ObjectMapper) {
     companion object {
         const val CONTRACT = "FINAL ANSWER: Return only a JSON object with shape " +
             "{\"lead\":\"answer\",\"blocks\":[]}. Put the whole answer in lead by default. " +
-            "Use blocks shaped {\"kind\":\"prose|code|quote\",\"text\":\"content\"} only for requested " +
-            "or essential content needing separate formatting; never append optional details or repeat lead. " +
+            "Use blocks shaped {\"kind\":\"prose|code|quote\",\"text\":\"content\"} only when requested " +
+            "content needs separate formatting; never add an optional related section or repeat lead. " +
             "Do not put triple-backtick fences in any field: the chat renderer adds them. " +
             "Preserve literal code exactly in code blocks. Use short separate list lines where useful " +
             "in prose blocks; no markdown headings, bold, tables, or markdown links. " +
